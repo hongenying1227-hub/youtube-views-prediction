@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 import joblib
@@ -22,6 +23,21 @@ def read_non_negative_int(prompt, allowed_values=None):
             continue
         if allowed_values is not None and value not in allowed_values:
             print(f"학습된 카테고리 ID 중에서 입력해 주세요: {', '.join(map(str, sorted(allowed_values)))}")
+            continue
+        return value
+
+
+def read_non_negative_rate(prompt):
+    while True:
+        raw_value = input(prompt).strip()
+        try:
+            value = float(raw_value)
+        except ValueError:
+            print("0 이상의 숫자(퍼센트)로 입력해 주세요.")
+            continue
+
+        if not math.isfinite(value) or value < 0:
+            print("0 이상의 유효한 숫자(퍼센트)를 입력해 주세요.")
             continue
         return value
 
@@ -81,6 +97,32 @@ def run_performance_analysis(model, categories):
         print("성과 평가: 예상 조회수를 달성했습니다.")
 
 
+def run_optimization_simulation(model, categories):
+    print("영상 최적화 시뮬레이션을 위해 영상 정보를 입력해 주세요.")
+    features, likes, comment_count = read_video_inputs(categories)
+    likes_increase = read_non_negative_rate("좋아요 증가율 (%): ")
+    comments_increase = read_non_negative_rate("댓글 증가율 (%): ")
+
+    original_views = predict_views(model, features)
+    changed_features = features.copy()
+    changed_features["likes"] = round(likes * (1 + likes_increase / 100))
+    changed_features["comment_count"] = round(
+        comment_count * (1 + comments_increase / 100)
+    )
+    changed_views = predict_views(model, changed_features)
+    view_change = changed_views - original_views
+
+    print(f"기존 예상 조회수: {original_views:,.0f}회")
+    print(f"변경 후 예상 조회수: {changed_views:,.0f}회")
+    print(f"조회수 변화량: {view_change:+,.0f}회")
+    if original_views == 0:
+        print("조회수 변화율: 계산 불가 (기존 예상 조회수가 0입니다.)")
+    else:
+        view_change_rate = view_change / original_views * 100
+        print(f"조회수 변화율: {view_change_rate:+.2f}%")
+    print("안내: 시뮬레이션 결과는 모델의 추정치이며 실제 인과관계를 보장하지 않습니다.")
+
+
 def main():
     payload = joblib.load(ROOT / "model.joblib")
     model = payload["model"]
@@ -90,20 +132,23 @@ def main():
         print("\n기능을 선택하세요.")
         print("1. 조회수 예측")
         print("2. 영상 성과 분석")
+        print("3. 영상 최적화 시뮬레이션")
         print("0. 종료")
         try:
             choice = input("선택: ").strip()
             if choice == "0":
                 print("프로그램을 종료합니다.")
                 return
-            if choice not in {"1", "2"}:
-                print("1, 2, 0 중에서 선택해 주세요.")
+            if choice not in {"1", "2", "3"}:
+                print("1, 2, 3, 0 중에서 선택해 주세요.")
                 continue
 
             if choice == "1":
                 run_prediction(model, categories)
-            else:
+            elif choice == "2":
                 run_performance_analysis(model, categories)
+            else:
+                run_optimization_simulation(model, categories)
         except (EOFError, KeyboardInterrupt):
             print("\n입력이 취소되었습니다.")
             return
